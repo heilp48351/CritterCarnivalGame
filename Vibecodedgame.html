@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Critter Carnival: Sky Rise</title>
+    <style>
+        :root {
+            --sky-blue: #a2d2ff;
+            --grass: #95d5b2;
+            --balloon-red: #ff4d6d;
+            --ui-white: rgba(255, 255, 255, 0.95);
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(to bottom, #1e90ff 0%, #87CEEB 70%, #95d5b2 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            perspective: 1200px;
+        }
+
+        /* Animated Clouds */
+        .cloud {
+            position: absolute;
+            background: white;
+            border-radius: 50px;
+            opacity: 0.7;
+            animation: moveClouds linear infinite;
+            z-index: 1;
+        }
+
+        @keyframes moveClouds {
+            from { left: -250px; }
+            to { left: 110%; }
+        }
+
+        #game-container {
+            position: relative;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        /* 3D Visual Stage */
+        #stage-3d {
+            width: 300px;
+            height: 350px;
+            position: relative;
+            transform-style: preserve-3d;
+            margin-bottom: 10px;
+        }
+
+        #critter {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 100px;
+            transition: all 1s cubic-bezier(0.34, 1.56, 0.64, 1);
+            filter: drop-shadow(0 20px 10px rgba(0,0,0,0.2));
+            user-select: none;
+        }
+
+        #balloon-cluster {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-wrap: wrap;
+            width: 220px;
+            justify-content: center;
+        }
+
+        .balloon {
+            width: 55px;
+            height: 70px;
+            border-radius: 50% 50% 50% 50% / 45% 45% 55% 55%;
+            margin: -5px;
+            position: relative;
+            animation: sway 3s ease-in-out infinite alternate;
+            box-shadow: inset -8px -8px 15px rgba(0,0,0,0.1);
+            border: 2px solid rgba(255,255,255,0.3);
+        }
+
+        @keyframes sway {
+            from { transform: rotate(-8deg) translateY(0); }
+            to { transform: rotate(8deg) translateY(-12px); }
+        }
+
+        /* User Interface */
+        .status-card {
+            background: var(--ui-white);
+            padding: 10px 25px;
+            border-radius: 50px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            margin-bottom: 15px;
+            border: 3px solid white;
+        }
+
+        #word-display {
+            font-size: 3rem;
+            letter-spacing: 10px;
+            color: #2b2d42;
+            font-weight: 900;
+            margin: 15px 0;
+            padding: 10px 30px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 20px;
+            text-transform: uppercase;
+        }
+
+        #keyboard {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 8px;
+            padding: 15px;
+            background: var(--ui-white);
+            border-radius: 24px;
+            box-shadow: 0 10px 0px rgba(0,0,0,0.1);
+        }
+
+        button {
+            width: 45px;
+            height: 45px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 12px;
+            background: #fff;
+            color: #444;
+            cursor: pointer;
+            box-shadow: 0 4px #ddd;
+            transition: all 0.1s;
+        }
+
+        button:hover:not(:disabled) { background: #fdfdfd; transform: translateY(-2px); }
+        button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 #ddd; }
+        button:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        .win { color: #2ecc71; }
+        .lose { color: #e74c3c; }
+    </style>
+</head>
+<body>
+
+    <div id="clouds-container"></div>
+
+    <div id="game-container">
+        <div class="status-card">
+            <h2 id="message" style="margin:0; font-size: 1.2rem;">🎈 Help the Animal Float! 🎈</h2>
+        </div>
+
+        <div id="stage-3d">
+            <div id="balloon-cluster"></div>
+            <div id="critter">🐼</div>
+        </div>
+
+        <div id="word-display">_ _ _ _ _</div>
+        <div id="keyboard"></div>
+    </div>
+
+    <script>
+        const words = ["ELEPHANT", "GIRAFFE", "RAINBOW", "CARNIVAL", "BALLOON", "CHEETAH", "DOLPHIN", "HAMSTER", "PENGUIN", "TURTLE"];
+        const animals = ["🐼", "🦊", "🦁", "🐸", "🐘", "🐯", "🐱", "🐰", "🐨", "🐻"];
+        
+        let selectedWord = "";
+        let guessedLetters = [];
+        let mistakes = 0;
+        const maxMistakes = 6;
+
+        const wordDisplay = document.getElementById('word-display');
+        const keyboard = document.getElementById('keyboard');
+        const message = document.getElementById('message');
+        const balloonCluster = document.getElementById('balloon-cluster');
+        const critter = document.getElementById('critter');
+
+        function createClouds() {
+            const container = document.getElementById('clouds-container');
+            for(let i=0; i<8; i++) {
+                let cloud = document.createElement('div');
+                cloud.className = 'cloud';
+                cloud.style.width = (Math.random() * 150 + 100) + 'px';
+                cloud.style.height = '50px';
+                cloud.style.top = (Math.random() * 90) + '%';
+                cloud.style.animationDuration = (Math.random() * 25 + 15) + 's';
+                cloud.style.animationDelay = (Math.random() * 15) + 's';
+                container.appendChild(cloud);
+            }
+        }
+
+        function initGame() {
+            selectedWord = words[Math.floor(Math.random() * words.length)];
+            guessedLetters = [];
+            mistakes = 0;
+            
+            critter.innerText = animals[Math.floor(Math.random() * animals.length)];
+            critter.style.bottom = "40px";
+            critter.style.transform = "translateX(-50%) rotate(0deg)";
+            critter.style.opacity = "1";
+            
+            message.innerText = "Guess the word to lift your friend!";
+            message.className = "";
+            
+            renderBalloons();
+            updateDisplay();
+            createKeyboard();
+        }
+
+        function createKeyboard() {
+            keyboard.innerHTML = '';
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split('').forEach(l => {
+                const btn = document.createElement('button');
+                btn.innerText = l;
+                btn.onclick = () => handleGuess(l, btn);
+                keyboard.appendChild(btn);
+            });
+        }
+
+        function renderBalloons() {
+            balloonCluster.innerHTML = '';
+            const remaining = maxMistakes - mistakes;
+            for (let i = 0; i < remaining; i++) {
+                const b = document.createElement('div');
+                b.className = 'balloon';
+                b.style.backgroundColor = `hsl(${i * 60 + 10}, 85%, 70%)`;
+                b.style.animationDelay = (i * 0.15) + 's';
+                balloonCluster.appendChild(b);
+            }
+        }
+
+        function handleGuess(letter, btn) {
+            btn.disabled = true;
+            if (selectedWord.includes(letter)) {
+                guessedLetters.push(letter);
+                btn.style.background = "#d1fae5";
+                btn.style.color = "#059669";
+                // Lift animal
+                let currentPos = parseInt(critter.style.bottom);
+                critter.style.bottom = (currentPos + 35) + "px";
+            } else {
+                mistakes++;
+                btn.style.background = "#fee2e2";
+                btn.style.color = "#dc2626";
+                renderBalloons();
+            }
+            updateDisplay();
+            checkGameState();
+        }
+
+        function updateDisplay() {
+            wordDisplay.innerText = selectedWord.split('').map(l => 
+                guessedLetters.includes(l) ? l : "_"
+            ).join(' ');
+        }
+
+        function checkGameState() {
+            if (!wordDisplay.innerText.includes("_")) {
+                message.innerText = "✨ TO THE PARTY! YOU WIN! ✨";
+                message.style.color = "#2ecc71";
+                critter.style.bottom = "1000px"; // Float away!
+                finish();
+            } else if (mistakes >= maxMistakes) {
+                message.innerText = `Word was: ${selectedWord}. Try again!`;
+                message.style.color = "#e74c3c";
+                critter.style.transform = "translateX(-50%) rotate(180deg)";
+                critter.style.bottom = "0px";
+                finish();
+            }
+        }
+
+        function finish() {
+            document.querySelectorAll('#keyboard button').forEach(b => b.disabled = true);
+            const reset = document.createElement('button');
+            reset.innerText = "PLAY AGAIN";
+            reset.style.gridColumn = "span 9";
+            reset.style.width = "100%";
+            reset.style.marginTop = "10px";
+            reset.style.background = "#ffd166";
+            reset.onclick = initGame;
+            keyboard.appendChild(reset);
+        }
+
+        createClouds();
+        initGame();
+    </script>
+</body>
+</html>
